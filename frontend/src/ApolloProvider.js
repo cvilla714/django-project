@@ -5,7 +5,7 @@ import { setContext } from '@apollo/client/link/context';
 
 // Setup HTTP link to your GraphQL server
 const httpLink = createHttpLink({
-  uri: 'http://127.0.0.1:8000/graphql/', // your Django server URL
+  uri: '/graphql/', // same address as the website; `npm start` forwards it to Django
 });
 
 // Setup Auth link for passing token

@@ -1,99 +1,131 @@
-import React, { useState } from 'react';
-import { useMutation, gql } from '@apollo/client';
-import { useNavigate } from 'react-router-dom'; // Import useNavigate for redirection
+import React, { useRef, useState } from 'react';
+import { gql, useApolloClient, useMutation, useQuery } from '@apollo/client';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { errorMessage } from '../auth';
 import './UploadPage.css'; // Import the CSS for styling
 
-const UPLOAD_IMAGE = gql`
-  mutation UploadImage($image: String!) {
-    uploadImage(image: $image) {
-      success
+const MAX_IMAGE_MB = 3;
+
+const MY_IMAGES = gql`
+  query MyImages {
+    myImages {
+      id
       imageUrl
     }
   }
 `;
 
+const UPLOAD_IMAGE = gql`
+  mutation UploadImage($image: String!) {
+    uploadImage(image: $image) {
+      success
+    }
+  }
+`;
+
 const UploadPage = () => {
-  const [image, setImage] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null); // For the image preview
-  const [uploadedImageUrl, setUploadedImageUrl] = useState(null);
-  const [uploadImage] = useMutation(UPLOAD_IMAGE);
-  const navigate = useNavigate(); // Use useNavigate hook for redirection
+  const fileInput = useRef(null);
+  const [image, setImage] = useState(null); // The chosen image as a data URL
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const client = useApolloClient();
+  const navigate = useNavigate();
+  const signedIn = Boolean(localStorage.getItem('token'));
+
+  const { data, error: imagesError } = useQuery(MY_IMAGES, {
+    skip: !signedIn,
+    fetchPolicy: 'cache-and-network', // Image links expire, so ask for new ones
+  });
+  const [uploadImage, { loading }] = useMutation(UPLOAD_IMAGE, {
+    refetchQueries: [MY_IMAGES],
+  });
+
+  const handleSignOut = () => {
+    localStorage.removeItem('token');
+    client.clearStore();
+    navigate('/');
+  };
 
   const handleImageChange = (event) => {
     const file = event.target.files[0];
-    setImage(file);
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setImagePreview(reader.result); // Set the preview URL
-    };
-    if (file) {
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!image) {
-      alert('Please select an image to upload');
+    setImage(null);
+    setMessage('');
+    setError('');
+    if (!file) return;
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
+      setError(`Please choose an image smaller than ${MAX_IMAGE_MB} MB.`);
       return;
     }
 
     const reader = new FileReader();
-    reader.onloadend = async () => {
-      const base64String = reader.result.replace('data:', '').replace(/^.+,/, '');
-
-      try {
-        const response = await uploadImage({ variables: { image: base64String } });
-        setUploadedImageUrl(response.data.uploadImage.imageUrl);
-        setImagePreview(null); // Clear preview after upload
-        setImage(null); // Clear selected image
-      } catch (error) {
-        console.error('Error uploading image', error);
-      }
-    };
-
-    reader.readAsDataURL(image);
+    reader.onload = () => setImage(reader.result);
+    reader.readAsDataURL(file);
   };
 
-  const handleSignOut = () => {
-    // Clear local storage or cookies
-    localStorage.removeItem('authToken'); // Adjust depending on where your JWT is stored
-    // Redirect to login
-    navigate('/'); // Use navigate to redirect the user to the login page
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await uploadImage({ variables: { image: image.split(',')[1] } });
+      setMessage('Image uploaded successfully!');
+      setImage(null);
+      fileInput.current.value = '';
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   };
+
+  if (!signedIn) return <Navigate to="/" replace />;
+
+  const images = data?.myImages || [];
 
   return (
     <div className="upload-page">
       <div className="upload-container">
         <h2>Upload an Image</h2>
         <form onSubmit={handleSubmit}>
-          <input type="file" accept="image/*" onChange={handleImageChange} />
+          <input
+            ref={fileInput}
+            type="file"
+            aria-label="Image"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            onChange={handleImageChange}
+          />
+          <p className="upload-hint">JPEG, PNG, GIF or WebP, up to {MAX_IMAGE_MB} MB.</p>
 
           {/* Image preview section */}
-          {imagePreview && (
+          {image && (
             <div className="image-preview-container">
-              <img src={imagePreview} alt="Preview" className="image-preview" />
+              <img src={image} alt="Preview" className="image-preview" />
             </div>
           )}
 
-          {uploadedImageUrl ? (
-            <p className="uploaded-message">
-              Image uploaded successfully!
-              <br />
-              <a href={uploadedImageUrl} target="_blank" rel="noopener noreferrer">
-                {uploadedImageUrl}
-              </a>
-            </p>
-          ) : (
-            <div>
-              <button type="submit" className="upload-button">
-                Upload Image
-              </button>
-            </div>
-          )}
+          {error && <p className="form-error" role="alert">{error}</p>}
+          {message && <p className="uploaded-message" role="status">{message}</p>}
+
+          <button type="submit" className="upload-button" disabled={!image || loading}>
+            {loading ? 'Uploading...' : 'Upload Image'}
+          </button>
         </form>
-        <button className="sign-out-button" onClick={handleSignOut}>
+
+        <h3>Your images</h3>
+        {imagesError ? (
+          <p className="form-error" role="alert">
+            Your images could not be loaded. Please sign out and log in again.
+          </p>
+        ) : images.length ? (
+          <div className="gallery">
+            {images.map(({ id, imageUrl }) => (
+              <a key={id} href={imageUrl} target="_blank" rel="noopener noreferrer">
+                <img src={imageUrl} alt={`Upload ${id}`} />
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p className="upload-hint">You have not uploaded any images yet.</p>
+        )}
+
+        <button type="button" className="sign-out-button" onClick={handleSignOut}>
           Sign Out
         </button>
       </div>

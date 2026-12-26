@@ -28,4 +28,5 @@ poetry.lock
 *.pyc
 *.sqlite3
 static/
+staticfiles/
 media/
