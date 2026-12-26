@@ -2,6 +2,8 @@
 
 A full stack app where people create an account, sign in and upload images that only they can see.
 
+**[Live demo](https://cosmel-django-images.vercel.app)**
+
 - **Backend:** Django, GraphQL (Graphene) and JSON Web Tokens
 - **Frontend:** React and Apollo Client
 - **Database:** PostgreSQL (SQLite when you run it locally without `DATABASE_URL`)
