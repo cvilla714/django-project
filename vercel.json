@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "frontend/",
+      "framework": "create-react-app"
+    },
+    "backend": {
+      "root": ".",
+      "framework": "django"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(graphql|admin|images|django-static)/(.*)",
+      "destination": { "service": "backend" }
+    },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}
